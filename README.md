@@ -1,4 +1,6 @@
 # MonkeMessaging
+[![GitHub Downloads](https://img.shields.io/github/downloads/Olibobs81/MonkeMessaging/total)](https://github.com/Olibobs81/MonkeMessaging/releases)
+
 A Gorilla Tag mod that adds friends, room joining, and direct messages to the in-game computer. It replaces the Banana Mail screen when you press the banana button, and you can still open normal Banana Mail from Settings (or Option 3 on the setup screen).
 ## what the mod does ig
 - direct messaging with end-to-end encryption

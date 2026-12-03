@@ -13,6 +13,7 @@ public class SavedAccount
     [JsonProperty("privacy")] public string Privacy { get; set; } = "friends";
     [JsonProperty("blinkEnabled")] public bool BlinkEnabled { get; set; } = true;
     [JsonProperty("filterEnabled")] public bool FilterEnabled { get; set; } = true;
+    [JsonProperty("xmasMode")] public bool XmasMode { get; set; } = true;
 
     [JsonProperty("publicKey")]
     public string PublicKey { get; set; } = "";

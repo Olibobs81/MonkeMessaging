@@ -20,6 +20,7 @@ public class Plugin : BaseUnityPlugin
     public string PlayerId { get; private set; } = "";
 
     private ConfigEntry<string> _backendUrlEntry = null!;
+    private float _snowTimer;
 
     private void Awake()
     {
@@ -54,6 +55,18 @@ public class Plugin : BaseUnityPlugin
 
     private void Update() {
         Client?.DrainMainThread();
+
+        if (Client != null && UI != null && Client.XmasEnabled && !UI.InOfficialMail && !UI.Busy) {
+            var pc = GorillaComputer.instance;
+            if (pc != null && pc.currentState == GorillaComputer.ComputerState.Messages) {
+                _snowTimer += Time.deltaTime;
+                if (_snowTimer >= 0.8f) {
+                    _snowTimer = 0f;
+                    UI.TickSnow();
+                    UI.RefreshComputer();
+                }
+            }
+        }
     }
 
     private void OnDestroy() {

@@ -86,38 +86,38 @@ internal static class LoginScreen
     public static void Render(MenuStuff ui, StringBuilder sb)
     {
         if (ui.CurScreen == ScreenPage.Connecting) {
-            ui.DrawHeader(sb, "MONKEMSG =", "WAIT");
-            sb.AppendLine();
+            ui.DrawHeader(sb, "MONKEMSG =", ui.Xmas ? MenuStuff.XmasCountdown() : "WAIT");
+            ui.AppendSnowLine(sb, 1);
             sb.AppendLine(ui.Client.StatusText);
-            sb.AppendLine();
-            sb.AppendLine();
-            sb.Append("<color=#FFFF00>OPTION 3: BANANA MAIL  DELETE: EXIT</color>");
+            ui.AppendSnowLine(sb, 2);
+            ui.AppendSnowLine(sb, 3);
+            ui.DrawFooter(sb, "OPTION 3: BANANA MAIL  DELETE: EXIT");
             return;
         }
 
         if (ui.CurScreen == ScreenPage.Banned) {
             ui.DrawHeader(sb, "MONKEMSG = BANNED");
-            sb.AppendLine();
-            sb.AppendLine("<color=#FF6B6B>THIS ACCOUNT HAS BEEN BANNED.</color>");
+            ui.AppendSnowLine(sb, 1);
+            sb.AppendLine($"<color={ui.WarnHex}>THIS ACCOUNT HAS BEEN BANNED.</color>");
             sb.AppendLine();
             if (!string.IsNullOrEmpty(ui.Client.BanReason))
             {
                 var reasonLines = MenuStuff.WrapText("REASON: " + MenuStuff.CleanText(ui.Client.BanReason), MenuStuff.MaxCols);
                 for (int i = 0; i < reasonLines.Count && i < 3; i++) sb.AppendLine(reasonLines[i]);
             }
-            sb.AppendLine();
-            sb.Append("<color=#FFFF00>OPTION 3: BANANA MAIL  DELETE: EXIT</color>");
+            ui.AppendSnowLine(sb, 2);
+            ui.DrawFooter(sb, "OPTION 3: BANANA MAIL  DELETE: EXIT");
             return;
         }
 
         if (ui.CurScreen == ScreenPage.Offline) {
             ui.DrawHeader(sb, "MONKEMSG =", "OFFLINE");
-            sb.AppendLine();
+            ui.AppendSnowLine(sb, 1);
             sb.AppendLine("CANNOT REACH SERVER.");
             sb.AppendLine("CHECK CONNECTION OR TRY AGAIN.");
-            sb.AppendLine();
+            ui.AppendSnowLine(sb, 2);
             ui.DrawNotice(sb);
-            sb.Append("<color=#FFFF00>ENTER: RETRY   OPTION 3: BANANA MAIL\nDELETE: EXIT</color>");
+            ui.DrawFooter(sb, "ENTER: RETRY   OPTION 3: BANANA MAIL\nDELETE: EXIT");
             return;
         }
 
@@ -125,31 +125,31 @@ internal static class LoginScreen
         {
             ui.DrawHeader(sb, "MONKEMSG = ACCOUNT READY");
             sb.AppendLine();
-            sb.AppendLine("USERNAME: <color=#85FFA5>" + MenuStuff.CleanText(ui.Client.Account?.Username) + "</color>");
+            sb.AppendLine($"USERNAME: <color={ui.UnreadHex}>{MenuStuff.CleanText(ui.Client.Account?.Username)}</color>");
             sb.AppendLine();
             sb.AppendLine("SAVE THIS RECOVERY CODE IN CASE YOU");
             sb.AppendLine("EVER SWITCH PCS (UNLOCKS E2EE CHATS):");
-            sb.AppendLine($"  CODE: <color=#FFFF00>{ui.WelcomeCode}</color>");
+            sb.AppendLine($"  CODE: <color={ui.SelectHex}>{ui.WelcomeCode}</color>");
             sb.AppendLine("(ALSO VIEWABLE IN SETTINGS)");
-            sb.AppendLine();
-            sb.Append("<color=#FFFF00>PRESS ENTER TO CONTINUE</color>");
+            ui.AppendSnowLine(sb, 1);
+            ui.DrawFooter(sb, "PRESS ENTER TO CONTINUE");
             return;
         }
 
         if (ui.CurScreen == ScreenPage.Recover) {
-            ui.DrawHeader(sb, "MONKEMSG = RECOVER");
-            sb.AppendLine();
+            ui.DrawHeader(sb, "MONKEMSG = RECOVER", ui.Xmas ? MenuStuff.XmasCountdown() : "");
+            ui.AppendSnowLine(sb, 1);
             sb.AppendLine("ENTER YOUR RECOVERY CODE:");
             sb.AppendLine();
-            sb.AppendLine($"> <color=#85FFA5>{ui.Draft}_</color>");
-            sb.AppendLine();
+            sb.AppendLine($"> <color={ui.UnreadHex}>{ui.Draft}_</color>");
+            ui.AppendSnowLine(sb, 2);
             ui.DrawNotice(sb);
-            sb.Append("<color=#FFFF00>ENTER: RECOVER  DELETE: BACK/EXIT\nOPTION 1: BACK  OPTION 3: BANANA MAIL</color>");
+            ui.DrawFooter(sb, "ENTER: RECOVER  DELETE: BACK/EXIT\nOPTION 1: BACK  OPTION 3: BANANA MAIL");
             return;
         }
 
-        ui.DrawHeader(sb, "MONKEMSG = SETUP");
-        sb.AppendLine();
+        ui.DrawHeader(sb, "MONKEMSG = SETUP", ui.Xmas ? MenuStuff.XmasCountdown() : "");
+        ui.AppendSnowLine(sb, 1);
 
         if (ui.Client.AccountExistsOnServer)
         {
@@ -157,18 +157,18 @@ internal static class LoginScreen
             sb.AppendLine();
             sb.AppendLine("PRESS OPTION 1 TO ENTER YOUR RECOVERY");
             sb.AppendLine("CODE FROM YOUR PREVIOUS INSTALL/PC.");
-            sb.AppendLine();
+            ui.AppendSnowLine(sb, 2);
             ui.DrawNotice(sb);
-            sb.Append("<color=#FFFF00>OPTION 1: RECOVER  OPTION 3: BANANA MAIL\nDELETE: EXIT</color>");
+            ui.DrawFooter(sb, "OPTION 1: RECOVER  OPTION 3: BANANA MAIL\nDELETE: EXIT");
             return;
         }
 
         sb.AppendLine("CHOOSE A UNIQUE USERNAME");
         sb.AppendLine("3-12 CHARS (A-Z, 0-9):");
         sb.AppendLine();
-        sb.AppendLine($"> <color=#85FFA5>{ui.Draft}_</color>");
-        sb.AppendLine();
+        sb.AppendLine($"> <color={ui.UnreadHex}>{ui.Draft}_</color>");
+        ui.AppendSnowLine(sb, 2);
         ui.DrawNotice(sb);
-        sb.Append("<color=#FFFF00>ENTER: CLAIM  DELETE: BACK/EXIT\nOPTION 1: RECOVER  OPTION 3: BANANA MAIL</color>");
+        ui.DrawFooter(sb, "ENTER: CLAIM  DELETE: BACK/EXIT\nOPTION 1: RECOVER  OPTION 3: BANANA MAIL");
     }
 }

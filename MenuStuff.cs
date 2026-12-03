@@ -46,8 +46,19 @@ public class MenuStuff
     internal bool ShowRecov;
     internal string? SelectedFriendId;
     internal string WelcomeCode = string.Empty;
+    internal int SnowFrame;
 
     public bool InOfficialMail { get; private set; }
+    internal bool Xmas => Client.XmasEnabled;
+    internal string AccentHex => Xmas ? "#FF5555" : "#FFFF00";
+    internal string SelectHex => Xmas ? "#FFD966" : "#FFFF00";
+    internal string UnreadHex => Xmas ? "#66FF88" : "#85FFA5";
+    internal string WarnHex => Xmas ? "#FF5555" : "#FF6B6B";
+    internal string MeHex => Xmas ? "#FFD966" : "#55FFFF";
+
+    internal void TickSnow() {
+        SnowFrame = (SnowFrame + 1) % 64;
+    }
 
     public MenuStuff(ServerStuff netClient) {
         Client = netClient;
@@ -220,7 +231,48 @@ public class MenuStuff
         string l = CleanText(leftTitle);
         string r = CleanText(rightLabel);
         string full = string.IsNullOrEmpty(r) ? l : l + new string(' ', Math.Max(1, MaxCols - l.Length - r.Length)) + r;
-        sb.AppendLine("<color=#FFFF00>" + Truncate(full, MaxCols) + "</color>");
+        sb.AppendLine($"<color={AccentHex}>{Truncate(full, MaxCols)}</color>");
+    }
+
+    internal void DrawFooter(StringBuilder sb, string footerTxt) {
+        sb.Append($"<color={AccentHex}>{footerTxt}</color>");
+    }
+
+    internal void DrawDivider(StringBuilder sb)
+    {
+        if (!Xmas) {
+            sb.AppendLine("--------------------------------------------");
+            return;
+        }
+        sb.AppendLine("<color=#FF5555>-=-=-=-=-=-</color><color=#66FF88>-=-=-=-=-=-</color><color=#FF5555>-=-=-=-=-=-</color><color=#66FF88>-=-=-=-=-=-</color>");
+    }
+
+    internal void AppendSnowLine(StringBuilder sb, int rowSeed)
+    {
+        if (!Xmas) {
+            sb.AppendLine();
+            return;
+        }
+        char[] rowChars = new char[MaxCols];
+        for (int i = 0; i < MaxCols; i++) rowChars[i] = ' ';
+        int p1 = (rowSeed * 13 + SnowFrame * 3) % MaxCols;
+        int p2 = (rowSeed * 29 + SnowFrame * 2 + 17) % MaxCols;
+        int p3 = (rowSeed * 7 + SnowFrame + 31) % MaxCols;
+        rowChars[p1] = '.';
+        rowChars[p2] = (rowSeed + SnowFrame) % 2 == 0 ? '*' : '.';
+        rowChars[p3] = '.';
+        sb.AppendLine("<color=#AACCFF>" + new string(rowChars) + "</color>");
+    }
+
+    internal static string XmasCountdown()
+    {
+        DateTime now = DateTime.Now;
+        if (now.Month == 12 && now.Day == 25) return "MERRY CHRISTMAS!";
+        DateTime xmas = new DateTime(now.Year, 12, 25);
+        if (now > xmas) xmas = new DateTime(now.Year + 1, 12, 25);
+        TimeSpan left = xmas - now;
+        if (left.Days >= 1) return $"XMAS: {left.Days}D {left.Hours}H";
+        return $"XMAS: {left.Hours}H {Math.Max(1, left.Minutes)}M";
     }
 
     internal void DrawNotice(StringBuilder sb)
@@ -229,7 +281,7 @@ public class MenuStuff
             sb.AppendLine();
             return;
         }
-        string hex = NoticeErr ? "#FF6B6B" : "#85FFA5";
+        string hex = NoticeErr ? WarnHex : UnreadHex;
         sb.AppendLine($"<color={hex}>{Truncate(CleanText(Notice), MaxCols)}</color>");
     }
 

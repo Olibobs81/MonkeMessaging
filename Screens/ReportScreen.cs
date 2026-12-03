@@ -61,19 +61,19 @@ namespace MonkeMessaging.Screens
             var fr = ui.Client.Friends.FirstOrDefault(f => f.UserId == ui.SelectedFriendId);
             ui.ClampCursor(ReportChoices.Length);
             ui.DrawHeader(sb, "MONKEMSG = REPORT", fr?.Username ?? "");
-            sb.AppendLine($"REPORT <color=#FF6B6B>{MenuStuff.CleanText(fr?.Username)}</color>?");
+            sb.AppendLine($"REPORT <color={ui.WarnHex}>{MenuStuff.CleanText(fr?.Username)}</color>?");
             sb.AppendLine("RECENT CHAT MESSAGES WITH THIS USER");
             sb.AppendLine("WILL BE DECRYPTED FOR MOD REVIEW.");
             sb.AppendLine();
 
             for (int i = 0; i < ReportChoices.Length; i++) {
                 string line = (i == ui.Cursor ? "> " : "  ") + ReportChoices[i].label;
-                sb.AppendLine(i == ui.Cursor ? $"<color=#FFFF00>{line}</color>" : line);
+                sb.AppendLine(i == ui.Cursor ? $"<color={ui.SelectHex}>{line}</color>" : line);
             }
 
-            sb.AppendLine();
+            ui.AppendSnowLine(sb, 30);
             ui.DrawNotice(sb);
-            sb.Append("<color=#FFFF00>ENTER: REPORT & BLOCK  OPT 1: REPORT ONLY\nOPT 3 / DEL: CANCEL</color>");
+            ui.DrawFooter(sb, "ENTER: REPORT & BLOCK  OPT 1: REPORT ONLY\nOPT 3 / DEL: CANCEL");
         }
     }
 }

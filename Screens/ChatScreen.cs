@@ -102,22 +102,22 @@ internal static class ChatScreen
         }
 
         if (!string.IsNullOrEmpty(ui.Notice)) ui.DrawNotice(sb);
-        else sb.AppendLine("--------------------------------------------");
+        else ui.DrawDivider(sb);
 
         string tail = ui.Draft.Length > 40 ? ui.Draft.Substring(ui.Draft.Length - 40) : ui.Draft;
-        sb.AppendLine($"> <color=#85FFA5>{tail}_</color>");
+        sb.AppendLine($"> <color={ui.UnreadHex}>{tail}_</color>");
 
         string row2 = (ui.Draft.Length == 0 && fr != null && !string.IsNullOrEmpty(fr.RoomCode))
             ? "UP/DN: SCROLL  OPT 2: JOIN  OPT 3: BACK"
             : "UP/DN: SCROLL  OPT 2: REPORT  OPT 3: BACK";
-        sb.Append($"<color=#FFFF00>ENTER: SEND  OPT 1: SPACE  DEL: BACK\n{row2}</color>");
+        ui.DrawFooter(sb, $"ENTER: SEND  OPT 1: SPACE  DEL: BACK\n{row2}");
     }
 
     private static List<string> BuildChatLines(MenuStuff ui, FriendInfo? fr)
     {
         var outLines = new List<string>();
         if (fr == null || !ui.Client.MessagesByFriend.TryGetValue(fr.UserId, out var threadMsgs) || threadMsgs.Count == 0) {
-            outLines.Add("<color=#AAAAAA>NO MESSAGES YET. SAY HI!</color>");
+            outLines.Add(ui.Xmas ? "<color=#AAAAAA>NO LETTERS YET. MERRY XMAS!</color>" : "<color=#AAAAAA>NO MESSAGES YET. SAY HI!</color>");
             return outLines;
         }
 
@@ -126,7 +126,7 @@ internal static class ChatScreen
         {
             bool mine = m.SenderId == ownId;
             string senderTag = mine ? "YOU" : MenuStuff.Truncate(MenuStuff.CleanText(fr.Username), 8);
-            string hex = mine ? "#55FFFF" : "#85FFA5";
+            string hex = mine ? ui.MeHex : ui.UnreadHex;
             string prefix = senderTag + ": ";
             string body = ui.Client.FilterText(MenuStuff.CleanText(m.DisplayBody));
 

@@ -199,21 +199,22 @@ internal static class FriendsScreen
     private static void RenderInbox(MenuStuff ui, StringBuilder sb)
     {
         string ownName = ui.Client.Account?.Username ?? "";
-        ui.DrawHeader(sb, "MONKEMSG = INBOX", ui.Client.WsConnected ? ownName : "RECONNECTING");
+        string rightTop = !ui.Client.WsConnected ? "RECONNECTING" : (ui.Xmas ? MenuStuff.XmasCountdown() : ownName);
+        ui.DrawHeader(sb, ui.Xmas ? "MONKEMSG = XMAS" : "MONKEMSG = INBOX", rightTop);
 
         var buddyList = ui.Client.Friends;
         ui.ClampCursor(buddyList.Count);
 
         if (buddyList.Count == 0) {
-            sb.AppendLine();
-            sb.AppendLine("NO FRIENDS OR MESSAGES YET.");
-            sb.AppendLine("PRESS OPTION 2 TO ADD FRIENDS!");
-            sb.Append("\n\n\n\n");
+            ui.AppendSnowLine(sb, 1);
+            sb.AppendLine(ui.Xmas ? "NO NICE LIST CHATS YET." : "NO FRIENDS OR MESSAGES YET.");
+            sb.AppendLine(ui.Xmas ? "PRESS OPTION 2 TO ADD TO NICE LIST!" : "PRESS OPTION 2 TO ADD FRIENDS!");
+            for (int p = 0; p < 4; p++) ui.AppendSnowLine(sb, p + 2);
         } else {
             for (int i = 0; i < MenuStuff.MaxListRows; i++)
             {
                 int listIdx = ui.Scroll + i;
-                if (listIdx >= buddyList.Count) { sb.AppendLine(); continue; }
+                if (listIdx >= buddyList.Count) { ui.AppendSnowLine(sb, i + 1); continue; }
 
                 var fr = buddyList[listIdx];
                 string pre = listIdx == ui.Cursor ? "> " : "  ";
@@ -225,44 +226,45 @@ internal static class FriendsScreen
                 else previewTxt = fr.Online ? "ONLINE" : "OFFLINE";
 
                 string line = pre + nameCol + " " + badge + MenuStuff.Truncate(previewTxt, msgBudget);
-                if (fr.UnreadCount > 0) sb.AppendLine($"<color=#85FFA5>{line}</color>");
-                else if (listIdx == ui.Cursor) sb.AppendLine($"<color=#FFFF00>{line}</color>");
+                if (fr.UnreadCount > 0) sb.AppendLine($"<color={ui.UnreadHex}>{line}</color>");
+                else if (listIdx == ui.Cursor) sb.AppendLine($"<color={ui.SelectHex}>{line}</color>");
                 else sb.AppendLine(line);
             }
         }
 
         ui.DrawNotice(sb);
         string reqTag = ui.Client.IncomingRequests > 0 ? $"ADD/REQ[{ui.Client.IncomingRequests}]" : "ADD/REQ";
-        sb.Append($"<color=#FFFF00>ENTER: CHAT  OPT 1: FRIENDS  DEL: EXIT\nOPT 2: {reqTag}  OPT 3: SETTINGS</color>");
+        string friendsLabel = ui.Xmas ? "NICE LIST" : "FRIENDS";
+        ui.DrawFooter(sb, $"ENTER: CHAT  OPT 1: {friendsLabel}  DEL: EXIT\nOPT 2: {reqTag}  OPT 3: SETTINGS");
     }
 
     private static void RenderFriends(MenuStuff ui, StringBuilder sb)
     {
         var buddyList = ui.Client.Friends;
         ui.ClampCursor(buddyList.Count);
-        ui.DrawHeader(sb, "MONKEMSG = FRIENDS", buddyList.Count > 0 ? $"{ui.Cursor + 1}/{buddyList.Count}" : "0");
+        ui.DrawHeader(sb, ui.Xmas ? "MONKEMSG = NICE LIST" : "MONKEMSG = FRIENDS", buddyList.Count > 0 ? $"{ui.Cursor + 1}/{buddyList.Count}" : "0");
 
         if (buddyList.Count == 0) {
-            sb.AppendLine();
-            sb.AppendLine("YOUR FRIENDS LIST IS EMPTY.");
+            ui.AppendSnowLine(sb, 10);
+            sb.AppendLine(ui.Xmas ? "YOUR NICE LIST IS EMPTY." : "YOUR FRIENDS LIST IS EMPTY.");
             sb.AppendLine("PRESS OPTION 2 TO ADD SOMEONE.");
-            sb.Append("\n\n\n\n");
+            for (int p = 0; p < 4; p++) ui.AppendSnowLine(sb, p + 11);
         } else {
             for (int i = 0; i < MenuStuff.MaxListRows; i++) {
                 int listIdx = ui.Scroll + i;
-                if (listIdx >= buddyList.Count) { sb.AppendLine(); continue; }
+                if (listIdx >= buddyList.Count) { ui.AppendSnowLine(sb, i + 10); continue; }
 
                 var fr = buddyList[listIdx];
                 string pre = listIdx == ui.Cursor ? "> " : "  ";
                 string unread = fr.UnreadCount > 0 ? $" [{fr.UnreadCount}]" : "";
                 string statusLabel = MenuStuff.FriendStatus(fr);
 
-                string statusColor = "#FFFF00";
+                string statusColor = ui.SelectHex;
                 if (!fr.Online) statusColor = "#AAAAAA";
-                else if (!string.IsNullOrEmpty(fr.RoomCode)) statusColor = "#85FFA5";
+                else if (!string.IsNullOrEmpty(fr.RoomCode)) statusColor = ui.UnreadHex;
 
                 string leftCol = MenuStuff.Truncate(pre + MenuStuff.CleanText(fr.Username) + unread, 22).PadRight(22);
-                string leftText = listIdx == ui.Cursor ? $"<color=#FFFF00>{leftCol}</color>" : leftCol;
+                string leftText = listIdx == ui.Cursor ? $"<color={ui.SelectHex}>{leftCol}</color>" : leftCol;
                 sb.AppendLine(leftText + $"<color={statusColor}>{statusLabel}</color>");
             }
         }
@@ -270,7 +272,7 @@ internal static class FriendsScreen
         ui.DrawNotice(sb);
         string opt1 = (buddyList.Count > 0 && !string.IsNullOrEmpty(buddyList[ui.Cursor].RoomCode)) ? "JOIN ROOM" : "NO ROOM";
         string opt2 = buddyList.Count > 0 ? "MANAGE" : "ADD";
-        sb.Append($"<color=#FFFF00>ENTER: CHAT  OPT 1: {opt1}\nOPT 2: {opt2}  OPT 3: INBOX  DEL: EXIT</color>");
+        ui.DrawFooter(sb, $"ENTER: CHAT  OPT 1: {opt1}\nOPT 2: {opt2}  OPT 3: INBOX  DEL: EXIT");
     }
 
     private static void RenderManage(MenuStuff ui, StringBuilder sb)
@@ -278,18 +280,20 @@ internal static class FriendsScreen
         var picked = ui.Client.Friends.FirstOrDefault(f => f.UserId == ui.SelectedFriendId);
         ui.DrawHeader(sb, "MONKEMSG = MANAGE", picked?.Username ?? "");
         sb.AppendLine();
-        sb.AppendLine("FRIEND: <color=#FFFF00>" + MenuStuff.CleanText(picked?.Username) + "</color>");
+        sb.AppendLine((ui.Xmas ? "NICE LIST: " : "FRIEND: ") + $"<color={ui.SelectHex}>{MenuStuff.CleanText(picked?.Username)}</color>");
         sb.AppendLine();
 
-        string[] menuLabels = { "REPORT USER", "REMOVE FRIEND", "BLOCK USER", "CANCEL" };
+        string[] menuLabels = ui.Xmas
+            ? new[] { "REPORT USER", "REMOVE FROM NICE LIST", "PUT ON NAUGHTY LIST", "CANCEL" }
+            : new[] { "REPORT USER", "REMOVE FRIEND", "BLOCK USER", "CANCEL" };
         for (int i = 0; i < menuLabels.Length; i++) {
             string line = (i == ui.MenuCursor ? "> " : "  ") + menuLabels[i];
-            sb.AppendLine(i == ui.MenuCursor ? $"<color=#FFFF00>{line}</color>" : line);
+            sb.AppendLine(i == ui.MenuCursor ? $"<color={ui.SelectHex}>{line}</color>" : line);
         }
 
-        sb.AppendLine();
+        ui.AppendSnowLine(sb, 18);
         ui.DrawNotice(sb);
-        sb.Append("<color=#FFFF00>UP/DOWN: MOVE  ENTER: SELECT\nOPT 3 / DEL: BACK</color>");
+        ui.DrawFooter(sb, "UP/DOWN: MOVE  ENTER: SELECT\nOPT 3 / DEL: BACK");
     }
 
     private static void RenderAddOrReq(MenuStuff ui, StringBuilder sb)
@@ -298,11 +302,11 @@ internal static class FriendsScreen
         var sentReqs = ui.Client.Requests.Where(r => !r.Incoming).ToList();
 
         ui.DrawHeader(sb, "MONKEMSG = ADD / REQ", incomingReqs.Count > 0 ? $"REQ:{incomingReqs.Count}" : "");
-        sb.AppendLine($"ADD USERNAME: > <color=#85FFA5>{ui.Draft}_</color>");
+        sb.AppendLine($"ADD USERNAME: > <color={ui.UnreadHex}>{ui.Draft}_</color>");
 
         if (incomingReqs.Count > 0) {
             ui.ClampCursor(incomingReqs.Count);
-            sb.AppendLine("<color=#FFFF00>INCOMING REQUESTS:</color>");
+            sb.AppendLine($"<color={ui.SelectHex}>INCOMING REQUESTS:</color>");
             int shownCount = Math.Min(4, incomingReqs.Count);
             int firstIdx = ui.Cursor >= shownCount ? ui.Cursor - shownCount + 1 : 0;
             for (int i = 0; i < shownCount; i++) {
@@ -310,22 +314,22 @@ internal static class FriendsScreen
                 string pre = (ui.Draft.Length == 0 && idx == ui.Cursor) ? "> " : "  ";
                 sb.AppendLine(pre + MenuStuff.CleanText(incomingReqs[idx].Username));
             }
-            for (int p = 0; p < 5 - shownCount; p++) sb.AppendLine();
+            for (int p = 0; p < 5 - shownCount; p++) ui.AppendSnowLine(sb, p + 25);
         } else if (sentReqs.Count > 0) {
             sb.AppendLine("<color=#AAAAAA>SENT REQUESTS:</color>");
             int shownCount = Math.Min(4, sentReqs.Count);
             for (int i = 0; i < shownCount; i++) sb.AppendLine("  " + MenuStuff.CleanText(sentReqs[i].Username) + " (PENDING)");
-            for (int p = 0; p < 5 - shownCount; p++) sb.AppendLine();
+            for (int p = 0; p < 5 - shownCount; p++) ui.AppendSnowLine(sb, p + 25);
         } else {
-            sb.AppendLine();
+            ui.AppendSnowLine(sb, 24);
             sb.AppendLine("NO PENDING REQUESTS.");
-            sb.Append("\n\n\n\n");
+            for (int p = 0; p < 4; p++) ui.AppendSnowLine(sb, p + 25);
         }
 
         ui.DrawNotice(sb);
         if (ui.Draft.Length == 0 && incomingReqs.Count > 0)
-            sb.Append("<color=#FFFF00>ENTER: ACCEPT  OPT 1: DECLINE\nTYPE NAME TO ADD  OPT 3: BACK</color>");
+            ui.DrawFooter(sb, "ENTER: ACCEPT  OPT 1: DECLINE\nTYPE NAME TO ADD  OPT 3: BACK");
         else
-            sb.Append("<color=#FFFF00>ENTER: SEND REQUEST  DELETE: BACKSPACE\nOPTION 3: BACK TO INBOX</color>");
+            ui.DrawFooter(sb, "ENTER: SEND REQUEST  DELETE: BACKSPACE\nOPTION 3: BACK TO INBOX");
     }
 }

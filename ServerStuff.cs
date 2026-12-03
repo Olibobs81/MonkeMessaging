@@ -53,6 +53,7 @@ public class ServerStuff : IDisposable
     public int UnreadTotal => UnreadMessages + IncomingRequests;
     public bool BlinkEnabled => Account?.BlinkEnabled ?? true;
     public bool FilterEnabled => Account?.FilterEnabled ?? true;
+    public bool XmasEnabled => Account?.XmasMode ?? true;
 
     public event Action? StateChanged;
 
@@ -188,6 +189,7 @@ public class ServerStuff : IDisposable
             Privacy = res.Privacy,
             BlinkEnabled = true,
             FilterEnabled = true,
+            XmasMode = true,
             PublicKey = createdPub,
             PrivateKey = createdPriv
         };
@@ -232,6 +234,7 @@ public class ServerStuff : IDisposable
             Privacy = res.Privacy,
             BlinkEnabled = Account?.BlinkEnabled ?? true,
             FilterEnabled = Account?.FilterEnabled ?? true,
+            XmasMode = Account?.XmasMode ?? true,
             PublicKey = unlockedPriv != null ? (res.PublicKey ?? "") : "",
             PrivateKey = unlockedPriv ?? string.Empty
         };
@@ -577,6 +580,13 @@ public class ServerStuff : IDisposable
     public void ToggleFilter() {
         if (Account == null) return;
         Account.FilterEnabled = !Account.FilterEnabled;
+        SaveFile.Save(Account);
+        _unityActions.Enqueue(() => StateChanged?.Invoke());
+    }
+
+    public void ToggleXmas() {
+        if (Account == null) return;
+        Account.XmasMode = !Account.XmasMode;
         SaveFile.Save(Account);
         _unityActions.Enqueue(() => StateChanged?.Invoke());
     }

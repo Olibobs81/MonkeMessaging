@@ -10,6 +10,7 @@ A Gorilla Tag mod that adds friends, room joining, and direct messages to the in
 - banana light flashes when you have unread stuff
 - optional chat filter no one is gonna use
 - recovery code for if you switch PCs (just gives you back your account because your encryption key and account stuff are stored locally in your appdata because i couldnt think of a better way to do it)
+- view and send messages in the mod via https://monke-messaging.olibobs.workers.dev/app when you sign in
 - you can report people to me via it if you want to
 ## installation stuff just as normal
 1. Make sure you have BepInEx installed for Gorilla Tag

@@ -80,8 +80,10 @@ public class MenuStuff
     public void Close(GorillaComputer pc) {
         InOfficialMail = false;
         Client.ActiveChatFriendId = null;
-        pc.SwitchState(pc.GetState(pc.currentStateIndex));
-        pc.UpdateScreen();
+        if (pc != null) {
+            pc.SwitchState(pc.GetState(pc.currentStateIndex));
+            pc.UpdateScreen();
+        }
     }
 
     public void ReturnFromOfficialMail()
@@ -228,10 +230,11 @@ public class MenuStuff
 
     internal void DrawHeader(StringBuilder sb, string leftTitle, string rightLabel = "")
     {
+        const int headerCols = 36;
         string l = CleanText(leftTitle);
         string r = CleanText(rightLabel);
-        string full = string.IsNullOrEmpty(r) ? l : l + new string(' ', Math.Max(1, MaxCols - l.Length - r.Length)) + r;
-        sb.AppendLine($"<color={AccentHex}>{Truncate(full, MaxCols)}</color>");
+        string full = string.IsNullOrEmpty(r) ? l : l + new string(' ', Math.Max(1, headerCols - l.Length - r.Length)) + r;
+        sb.AppendLine($"<color={AccentHex}>{Truncate(full, headerCols)}</color>");
     }
 
     internal void DrawFooter(StringBuilder sb, string footerTxt) {
@@ -241,10 +244,10 @@ public class MenuStuff
     internal void DrawDivider(StringBuilder sb)
     {
         if (!Xmas) {
-            sb.AppendLine("--------------------------------------------");
+            sb.AppendLine("------------------------------------");
             return;
         }
-        sb.AppendLine("<color=#FF5555>-=-=-=-=-=-</color><color=#66FF88>-=-=-=-=-=-</color><color=#FF5555>-=-=-=-=-=-</color><color=#66FF88>-=-=-=-=-=-</color>");
+        sb.AppendLine("<color=#FF5555>--------</color><color=#66FF88>--------</color><color=#FF5555>--------</color><color=#66FF88>--------</color>");
     }
 
     internal void AppendSnowLine(StringBuilder sb, int rowSeed)
@@ -253,21 +256,22 @@ public class MenuStuff
             sb.AppendLine();
             return;
         }
-        char[] rowChars = new char[MaxCols];
-        for (int i = 0; i < MaxCols; i++) rowChars[i] = ' ';
-        int p1 = (rowSeed * 13 + SnowFrame * 3) % MaxCols;
-        int p2 = (rowSeed * 29 + SnowFrame * 2 + 17) % MaxCols;
-        int p3 = (rowSeed * 7 + SnowFrame + 31) % MaxCols;
+        const int snowCols = 28;
+        char[] rowChars = new char[snowCols];
+        for (int i = 0; i < snowCols; i++) rowChars[i] = ' ';
+        int p1 = (rowSeed * 13 + SnowFrame * 3) % snowCols;
+        int p2 = (rowSeed * 19 + SnowFrame * 2 + 11) % snowCols;
+        int p3 = (rowSeed * 7 + SnowFrame + 21) % snowCols;
         rowChars[p1] = '.';
         rowChars[p2] = (rowSeed + SnowFrame) % 2 == 0 ? '*' : '.';
         rowChars[p3] = '.';
-        sb.AppendLine("<color=#AACCFF>" + new string(rowChars) + "</color>");
+        sb.AppendLine("<color=#AACCFF>" + new string(rowChars).TrimEnd() + "</color>");
     }
 
     internal static string XmasCountdown()
     {
         DateTime now = DateTime.Now;
-        if (now.Month == 12 && now.Day == 25) return "MERRY CHRISTMAS!";
+        if (now.Month == 12 && now.Day == 25) return "MERRY XMAS!";
         DateTime xmas = new DateTime(now.Year, 12, 25);
         if (now > xmas) xmas = new DateTime(now.Year + 1, 12, 25);
         TimeSpan left = xmas - now;

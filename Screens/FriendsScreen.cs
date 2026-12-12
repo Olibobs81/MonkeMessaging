@@ -200,7 +200,7 @@ internal static class FriendsScreen
     {
         string ownName = ui.Client.Account?.Username ?? "";
         string rightTop = !ui.Client.WsConnected ? "RECONNECTING" : (ui.Xmas ? MenuStuff.XmasCountdown() : ownName);
-        ui.DrawHeader(sb, ui.Xmas ? "MONKEMSG = XMAS" : "MONKEMSG = INBOX", rightTop);
+        ui.DrawHeader(sb, "MONKEMSG = INBOX", rightTop);
 
         var buddyList = ui.Client.Friends;
         ui.ClampCursor(buddyList.Count);
@@ -291,7 +291,6 @@ internal static class FriendsScreen
             sb.AppendLine(i == ui.MenuCursor ? $"<color={ui.SelectHex}>{line}</color>" : line);
         }
 
-        ui.AppendSnowLine(sb, 18);
         ui.DrawNotice(sb);
         ui.DrawFooter(sb, "UP/DOWN: MOVE  ENTER: SELECT\nOPT 3 / DEL: BACK");
     }

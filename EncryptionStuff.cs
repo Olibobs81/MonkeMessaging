@@ -186,6 +186,110 @@ internal static class EncryptionStuff
         return Convert.ToBase64String(perMsgKey);
     }
 
+    public static string GenerateGroupKey()
+    {
+        return Convert.ToBase64String(RandomBytes(32));
+    }
+
+    public static string? EncryptGroupKey(string myPriv, string peerPub, string groupKeyB64)
+    {
+        if (!TryDecode32(groupKeyB64, out byte[] groupKeyBytes)) return null;
+        byte[]? sharedKey = SharedSecret(myPriv, peerPub);
+        if (sharedKey == null) return null;
+
+        byte[] saltBytes = RandomBytes(16);
+        byte[] ivBytes = RandomBytes(16);
+        byte[] wrapKey = HmacSha256(sharedKey, saltBytes);
+        byte[] aesKey = Sha256Concat(wrapKey, CipherTagBytes);
+        byte[] hmacKey = Sha256Concat(wrapKey, AuthTagBytes);
+
+        byte[] cipherBytes = AesCbcEncrypt(aesKey, ivBytes, groupKeyBytes);
+        byte[] macTag = HmacSha256(hmacKey, Concat(new byte[] { 0x04 }, saltBytes, ivBytes, cipherBytes));
+        return "gk1:" + Convert.ToBase64String(Concat(saltBytes, ivBytes, macTag, cipherBytes));
+    }
+
+    public static string? DecryptGroupKey(string? myPriv, string? senderPub, string? rawBlob)
+    {
+        if (string.IsNullOrEmpty(rawBlob) || !rawBlob!.StartsWith("gk1:", StringComparison.Ordinal)) return null;
+        if (string.IsNullOrEmpty(myPriv) || string.IsNullOrEmpty(senderPub)) return null;
+
+        byte[] wireData;
+        try { wireData = Convert.FromBase64String(rawBlob.Substring(4)); }
+        catch (FormatException) { return null; }
+        if (wireData.Length != 112) return null;
+
+        byte[]? sharedKey = SharedSecret(myPriv!, senderPub!);
+        if (sharedKey == null) return null;
+
+        byte[] saltBytes = Slice(wireData, 0, 16);
+        byte[] ivBytes = Slice(wireData, 16, 16);
+        byte[] macTag = Slice(wireData, 32, 32);
+        byte[] cipherBytes = Slice(wireData, 64, wireData.Length - 64);
+
+        byte[] wrapKey = HmacSha256(sharedKey, saltBytes);
+        byte[] aesKey = Sha256Concat(wrapKey, CipherTagBytes);
+        byte[] hmacKey = Sha256Concat(wrapKey, AuthTagBytes);
+
+        byte[] expectedMac = HmacSha256(hmacKey, Concat(new byte[] { 0x04 }, saltBytes, ivBytes, cipherBytes));
+        if (!FixedTimeEquals(expectedMac, macTag)) return null;
+
+        try {
+            byte[] plainBytes = AesCbcDecrypt(aesKey, ivBytes, cipherBytes);
+            return plainBytes.Length == 32 ? Convert.ToBase64String(plainBytes) : null;
+        } catch (CryptographicException) {
+            return null;
+        }
+    }
+
+    public static string? EncryptGroupMessage(string? groupKeyB64, string plainMessage)
+    {
+        if (!TryDecode32(groupKeyB64, out byte[] groupKeyBytes)) return null;
+
+        byte[] saltBytes = RandomBytes(16);
+        byte[] ivBytes = RandomBytes(16);
+        byte[] perMsgKey = HmacSha256(groupKeyBytes, saltBytes);
+        byte[] aesKey = Sha256Concat(perMsgKey, CipherTagBytes);
+        byte[] hmacKey = Sha256Concat(perMsgKey, AuthTagBytes);
+
+        byte[] plainUtf8 = Encoding.UTF8.GetBytes(plainMessage);
+        byte[] cipherBytes = AesCbcEncrypt(aesKey, ivBytes, plainUtf8);
+        byte[] macTag = HmacSha256(hmacKey, Concat(new byte[] { 0x05 }, saltBytes, ivBytes, cipherBytes));
+        return "g1:" + Convert.ToBase64String(Concat(saltBytes, ivBytes, macTag, cipherBytes));
+    }
+
+    public static string DecryptGroupMessage(string? groupKeyB64, string? rawWire)
+    {
+        if (string.IsNullOrEmpty(rawWire)) return string.Empty;
+        if (!rawWire!.StartsWith("g1:", StringComparison.Ordinal)) return rawWire;
+        if (!TryDecode32(groupKeyB64, out byte[] groupKeyBytes)) return "[UNREADABLE MSG]";
+
+        byte[] wireData;
+        try { wireData = Convert.FromBase64String(rawWire.Substring(3)); }
+        catch (FormatException) { return "[UNREADABLE MSG]"; }
+        if (wireData.Length < 80 || (wireData.Length - 64) % 16 != 0) return "[UNREADABLE MSG]";
+
+        byte[] saltBytes = Slice(wireData, 0, 16);
+        byte[] ivBytes = Slice(wireData, 16, 16);
+        byte[] macTag = Slice(wireData, 32, 32);
+        byte[] cipherBytes = Slice(wireData, 64, wireData.Length - 64);
+
+        byte[] perMsgKey = HmacSha256(groupKeyBytes, saltBytes);
+        byte[] aesKey = Sha256Concat(perMsgKey, CipherTagBytes);
+        byte[] hmacKey = Sha256Concat(perMsgKey, AuthTagBytes);
+
+        byte[] expectedMac = HmacSha256(hmacKey, Concat(new byte[] { 0x05 }, saltBytes, ivBytes, cipherBytes));
+        if (!FixedTimeEquals(expectedMac, macTag)) return "[UNREADABLE MSG]";
+
+        try {
+            byte[] plainBytes = AesCbcDecrypt(aesKey, ivBytes, cipherBytes);
+            return Encoding.UTF8.GetString(plainBytes);
+        } catch (CryptographicException) {
+            return "[UNREADABLE MSG]";
+        } catch (ArgumentException) {
+            return "[UNREADABLE MSG]";
+        }
+    }
+
     public static byte[]? SharedSecret(string myPriv, string peerPub)
     {
         if (!TryDecode32(myPriv, out byte[] privBytes) || !TryDecode32(peerPub, out byte[] pubBytes)) return null;

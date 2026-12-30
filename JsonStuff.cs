@@ -111,6 +111,70 @@ internal class MeResponse
     [JsonProperty("friends")] public List<FriendInfo> Friends { get; set; } = new();
     [JsonProperty("requests")] public List<FriendRequestInfo> Requests { get; set; } = new();
     [JsonProperty("blocked")] public List<BlockedUserInfo> Blocked { get; set; } = new();
+    [JsonProperty("groups")] public List<GroupInfo> Groups { get; set; } = new();
+}
+
+public class GroupMemberInfo
+{
+    [JsonProperty("userId")] public string UserId { get; set; } = "";
+    [JsonProperty("username")] public string Username { get; set; } = "";
+    [JsonProperty("publicKey")] public string? PublicKey { get; set; }
+    [JsonProperty("joinedAt")] public long JoinedAt { get; set; }
+}
+
+public class GroupKeyInfo
+{
+    [JsonProperty("keyVersion")] public int KeyVersion { get; set; }
+    [JsonProperty("senderId")] public string SenderId { get; set; } = "";
+    [JsonProperty("encryptedKey")] public string EncryptedKey { get; set; } = "";
+}
+
+public class GroupInfo
+{
+    [JsonProperty("id")] public string Id { get; set; } = "";
+    [JsonProperty("name")] public string Name { get; set; } = "";
+    [JsonProperty("ownerId")] public string OwnerId { get; set; } = "";
+    [JsonProperty("currentKeyVersion")] public int CurrentKeyVersion { get; set; }
+    [JsonProperty("createdAt")] public long CreatedAt { get; set; }
+    [JsonProperty("updatedAt")] public long UpdatedAt { get; set; }
+    [JsonProperty("unreadCount")] public int UnreadCount { get; set; }
+    [JsonProperty("lastMessage")] public string? LastMessage { get; set; }
+    [JsonProperty("lastMessageKeyVersion")] public int LastMessageKeyVersion { get; set; }
+    [JsonProperty("lastMessageSenderId")] public string? LastMessageSenderId { get; set; }
+    [JsonProperty("lastMessageSenderName")] public string? LastMessageSenderName { get; set; }
+    [JsonProperty("lastMessageAt")] public long LastMessageAt { get; set; }
+    [JsonProperty("members")] public List<GroupMemberInfo> Members { get; set; } = new();
+    [JsonProperty("myKeys")] public List<GroupKeyInfo> MyKeys { get; set; } = new();
+    [JsonIgnore] public string? LastMessageText { get; set; }
+}
+
+public class GroupMessage
+{
+    [JsonProperty("id")] public long Id { get; set; }
+    [JsonProperty("groupId")] public string GroupId { get; set; } = "";
+    [JsonProperty("senderId")] public string SenderId { get; set; } = "";
+    [JsonProperty("senderUsername")] public string SenderUsername { get; set; } = "";
+    [JsonProperty("keyVersion")] public int KeyVersion { get; set; }
+    [JsonProperty("body")] public string Body { get; set; } = "";
+    [JsonProperty("createdAt")] public long CreatedAt { get; set; }
+    [JsonIgnore] public string DisplayBody { get; set; } = "";
+}
+
+internal class GroupMessagesResponse
+{
+    [JsonProperty("messages")] public List<GroupMessage> Messages { get; set; } = new();
+}
+
+internal class SendGroupMessageResponse
+{
+    [JsonProperty("message")] public GroupMessage? Message { get; set; }
+}
+
+internal class CreateGroupResponse
+{
+    [JsonProperty("ok")] public bool Ok { get; set; }
+    [JsonProperty("groupId")] public string GroupId { get; set; } = "";
+    [JsonProperty("name")] public string Name { get; set; } = "";
 }
 
 internal class MessagesResponse {
@@ -135,4 +199,6 @@ internal class WsEvent
     [JsonProperty("roomCode")] public string? RoomCode { get; set; }
     [JsonProperty("isPrivate")] public bool IsPrivate { get; set; }
     [JsonProperty("message")] public ChatMessage? Message { get; set; }
+    [JsonProperty("groupId")] public string? GroupId { get; set; }
+    [JsonProperty("groupMessage")] public GroupMessage? GroupMessage { get; set; }
 }

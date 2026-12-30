@@ -22,7 +22,13 @@ public enum ScreenPage
     Chat,
     ReportPlayer,
     Settings,
-    Blocked
+    Blocked,
+    Groups,
+    GroupChat,
+    CreateGroup,
+    GroupManage,
+    GroupMembers,
+    GroupRename
 }
 
 public class MenuStuff
@@ -45,6 +51,11 @@ public class MenuStuff
     internal bool Busy;
     internal bool ShowRecov;
     internal string? SelectedFriendId;
+    internal string? SelectedGroupId;
+    internal int GroupCreateStep;
+    internal int GroupMemberMode;
+    internal string GroupDraftName = "";
+    internal readonly HashSet<string> GroupPickedIds = new();
     internal string WelcomeCode = string.Empty;
     internal int SnowFrame;
 
@@ -80,6 +91,7 @@ public class MenuStuff
     public void Close(GorillaComputer pc) {
         InOfficialMail = false;
         Client.ActiveChatFriendId = null;
+        Client.ActiveGroupId = null;
         if (pc != null) {
             pc.SwitchState(pc.GetState(pc.currentStateIndex));
             pc.UpdateScreen();
@@ -99,6 +111,7 @@ public class MenuStuff
     {
         InOfficialMail = true;
         Client.ActiveChatFriendId = null;
+        Client.ActiveGroupId = null;
         pc.mailCheckoutState = GorillaComputer.MailCheckoutState.None;
         pc.mailIndex = 0;
         pc.mailPage = 0;
@@ -153,6 +166,8 @@ public class MenuStuff
             ReportScreen.Handle(this, k);
         else if (CurScreen == ScreenPage.Settings || CurScreen == ScreenPage.Blocked)
             SettingsScreen.Handle(this, pc, k);
+        else if (CurScreen == ScreenPage.Groups || CurScreen == ScreenPage.GroupChat || CurScreen == ScreenPage.CreateGroup || CurScreen == ScreenPage.GroupManage || CurScreen == ScreenPage.GroupMembers || CurScreen == ScreenPage.GroupRename)
+            GroupsScreen.Handle(this, pc, k);
     }
 
     public string Render()
@@ -169,6 +184,8 @@ public class MenuStuff
             ReportScreen.Render(this, sb);
         else if (CurScreen == ScreenPage.Settings || CurScreen == ScreenPage.Blocked)
             SettingsScreen.Render(this, sb);
+        else if (CurScreen == ScreenPage.Groups || CurScreen == ScreenPage.GroupChat || CurScreen == ScreenPage.CreateGroup || CurScreen == ScreenPage.GroupManage || CurScreen == ScreenPage.GroupMembers || CurScreen == ScreenPage.GroupRename)
+            GroupsScreen.Render(this, sb);
 
         return sb.ToString();
     }

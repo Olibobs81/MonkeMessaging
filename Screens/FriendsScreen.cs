@@ -18,15 +18,16 @@ internal static class FriendsScreen
     private static void HandleInbox(MenuStuff ui, GorillaComputer pc, GorillaKeyboardBindings k)
     {
         var buddyList = ui.Client.Friends;
+        int totalRows = 1 + buddyList.Count;
 
-        if (k == GorillaKeyboardBindings.up) ui.MoveCursor(-1, buddyList.Count);
-        else if (k == GorillaKeyboardBindings.down) ui.MoveCursor(1, buddyList.Count);
+        if (k == GorillaKeyboardBindings.up) ui.MoveCursor(-1, totalRows);
+        else if (k == GorillaKeyboardBindings.down) ui.MoveCursor(1, totalRows);
         else if (k == GorillaKeyboardBindings.enter) {
-            if (buddyList.Count > 0) {
-                ui.ClampCursor(buddyList.Count);
-                OpenChat(ui, buddyList[ui.Cursor], ScreenPage.Inbox);
+            ui.ClampCursor(totalRows);
+            if (ui.Cursor == 0) {
+                ui.GoTo(ScreenPage.Groups);
             } else {
-                ui.GoTo(ScreenPage.AddOrRequests);
+                OpenChat(ui, buddyList[ui.Cursor - 1], ScreenPage.Inbox);
             }
         }
         else if (k == GorillaKeyboardBindings.option1) ui.GoTo(ScreenPage.Friends);
@@ -203,33 +204,45 @@ internal static class FriendsScreen
         ui.DrawHeader(sb, "MONKEMSG = INBOX", rightTop);
 
         var buddyList = ui.Client.Friends;
-        ui.ClampCursor(buddyList.Count);
+        int totalRows = 1 + buddyList.Count;
+        ui.ClampCursor(totalRows);
 
-        if (buddyList.Count == 0) {
-            ui.AppendSnowLine(sb, 1);
-            sb.AppendLine(ui.Xmas ? "NO NICE LIST CHATS YET." : "NO FRIENDS OR MESSAGES YET.");
-            sb.AppendLine(ui.Xmas ? "PRESS OPTION 2 TO ADD TO NICE LIST!" : "PRESS OPTION 2 TO ADD FRIENDS!");
-            for (int p = 0; p < 4; p++) ui.AppendSnowLine(sb, p + 2);
-        } else {
-            for (int i = 0; i < MenuStuff.MaxListRows; i++)
-            {
-                int listIdx = ui.Scroll + i;
-                if (listIdx >= buddyList.Count) { ui.AppendSnowLine(sb, i + 1); continue; }
+        int grpCount = ui.Client.Groups.Count;
+        int grpUnread = ui.Client.Groups.Sum(g => g.UnreadCount);
 
-                var fr = buddyList[listIdx];
-                string pre = listIdx == ui.Cursor ? "> " : "  ";
-                string badge = fr.UnreadCount > 0 ? $"[{fr.UnreadCount}] " : "";
-                string nameCol = MenuStuff.CleanText(fr.Username).PadRight(12);
-                int msgBudget = Math.Max(4, MenuStuff.MaxCols - 2 - nameCol.Length - 1 - badge.Length);
-                string previewTxt;
-                if (fr.LastMessageText != null) previewTxt = ui.Client.FilterText(MenuStuff.CleanText(fr.LastMessageText));
-                else previewTxt = fr.Online ? "ONLINE" : "OFFLINE";
+        for (int i = 0; i < MenuStuff.MaxListRows; i++)
+        {
+            int listIdx = ui.Scroll + i;
+            if (listIdx >= totalRows) { ui.AppendSnowLine(sb, i + 1); continue; }
 
-                string line = pre + nameCol + " " + badge + MenuStuff.Truncate(previewTxt, msgBudget);
-                if (fr.UnreadCount > 0) sb.AppendLine($"<color={ui.UnreadHex}>{line}</color>");
-                else if (listIdx == ui.Cursor) sb.AppendLine($"<color={ui.SelectHex}>{line}</color>");
-                else sb.AppendLine(line);
+            if (listIdx == 0) {
+                string preG = ui.Cursor == 0 ? "> " : "  ";
+                string grpBadge = grpUnread > 0 ? $"[{grpUnread}] " : "";
+                string grpHint = grpCount > 0 ? $"{grpCount} GROUP{(grpCount == 1 ? "" : "S")}" : "CREATE/VIEW";
+                string grpLine = preG + "GROUPS".PadRight(12) + " " + grpBadge + grpHint;
+                if (grpUnread > 0) sb.AppendLine($"<color={ui.UnreadHex}>{grpLine}</color>");
+                else if (ui.Cursor == 0) sb.AppendLine($"<color={ui.SelectHex}>{grpLine}</color>");
+                else sb.AppendLine(grpLine);
+                continue;
             }
+
+            var fr = buddyList[listIdx - 1];
+            string pre = listIdx == ui.Cursor ? "> " : "  ";
+            string badge = fr.UnreadCount > 0 ? $"[{fr.UnreadCount}] " : "";
+            string nameCol = MenuStuff.CleanText(fr.Username).PadRight(12);
+            int msgBudget = Math.Max(4, MenuStuff.MaxCols - 2 - nameCol.Length - 1 - badge.Length);
+            string previewTxt;
+            if (fr.LastMessageText != null) previewTxt = ui.Client.FilterText(MenuStuff.CleanText(fr.LastMessageText));
+            else previewTxt = fr.Online ? "ONLINE" : "OFFLINE";
+
+            string line = pre + nameCol + " " + badge + MenuStuff.Truncate(previewTxt, msgBudget);
+            if (fr.UnreadCount > 0) sb.AppendLine($"<color={ui.UnreadHex}>{line}</color>");
+            else if (listIdx == ui.Cursor) sb.AppendLine($"<color={ui.SelectHex}>{line}</color>");
+            else sb.AppendLine(line);
+        }
+
+        if (buddyList.Count == 0 && grpCount == 0 && string.IsNullOrEmpty(ui.Notice)) {
+            ui.SetNotice(ui.Xmas ? "PRESS OPT 2 TO ADD TO NICE LIST!" : "PRESS OPT 2 TO ADD FRIENDS!", false);
         }
 
         ui.DrawNotice(sb);

@@ -42,13 +42,17 @@ public class ServerStuff : IDisposable
     public bool WsConnected { get; private set; }
     public string StatusText { get; private set; } = "CONNECTING...";
     public string? ActiveChatFriendId { get; set; }
+    public string? ActiveGroupId { get; set; }
 
     public List<FriendInfo> Friends { get; } = new();
     public List<FriendRequestInfo> Requests { get; } = new();
     public List<BlockedUserInfo> Blocked { get; } = new();
+    public List<GroupInfo> Groups { get; } = new();
     public Dictionary<string, List<ChatMessage>> MessagesByFriend { get; } = new();
+    public Dictionary<string, List<GroupMessage>> MessagesByGroup { get; } = new();
+    public Dictionary<string, Dictionary<int, string>> GroupKeysById { get; } = new();
 
-    public int UnreadMessages => Friends.Sum(fr => fr.UnreadCount);
+    public int UnreadMessages => Friends.Sum(fr => fr.UnreadCount) + Groups.Sum(g => g.UnreadCount);
     public int IncomingRequests => Requests.Count(r => r.Incoming);
     public int UnreadTotal => UnreadMessages + IncomingRequests;
     public bool BlinkEnabled => Account?.BlinkEnabled ?? true;
@@ -329,8 +333,32 @@ public class ServerStuff : IDisposable
         StatusText = "";
 
         string? myPriv = Account?.PrivateKey;
+        string? myPub = !string.IsNullOrEmpty(Account?.PublicKey) ? Account!.PublicKey : meData.PublicKey;
         foreach (var fr in meData.Friends) {
             fr.LastMessageText = fr.LastMessage != null ? DecryptWire(myPriv, fr.PublicKey, fr.LastMessage) : null;
+        }
+
+        var nextGroupKeys = new Dictionary<string, Dictionary<int, string>>();
+        foreach (var g in meData.Groups) {
+            var verMap = new Dictionary<int, string>();
+            var pubByUid = new Dictionary<string, string>();
+            foreach (var mem in g.Members) {
+                if (!string.IsNullOrEmpty(mem.PublicKey)) pubByUid[mem.UserId] = mem.PublicKey!;
+            }
+            if (!string.IsNullOrEmpty(meData.UserId) && !string.IsNullOrEmpty(myPub)) {
+                pubByUid[meData.UserId] = myPub!;
+            }
+            foreach (var k in g.MyKeys) {
+                if (!pubByUid.TryGetValue(k.SenderId, out string? senderPub)) continue;
+                string? rawGrpKey = EncryptionStuff.DecryptGroupKey(myPriv, senderPub, k.EncryptedKey);
+                if (!string.IsNullOrEmpty(rawGrpKey)) verMap[k.KeyVersion] = rawGrpKey!;
+            }
+            nextGroupKeys[g.Id] = verMap;
+            if (g.LastMessage != null && verMap.TryGetValue(g.LastMessageKeyVersion, out string? lastKey)) {
+                g.LastMessageText = DecryptGroupWire(lastKey, g.LastMessage);
+            } else if (g.LastMessage != null) {
+                g.LastMessageText = "[UNREADABLE MSG]";
+            }
         }
 
         bool needKeyUpload = Account != null && (string.IsNullOrEmpty(Account.PrivateKey) || string.IsNullOrEmpty(Account.PublicKey) || !string.Equals(meData.PublicKey, Account.PublicKey, StringComparison.Ordinal));
@@ -355,6 +383,13 @@ public class ServerStuff : IDisposable
 
             Blocked.Clear();
             Blocked.AddRange(meData.Blocked);
+
+            GroupKeysById.Clear();
+            foreach (var kv in nextGroupKeys) GroupKeysById[kv.Key] = kv.Value;
+
+            Groups.Clear();
+            Groups.AddRange(meData.Groups);
+            SortGroups();
 
             StateChanged?.Invoke();
         });
@@ -511,6 +546,185 @@ public class ServerStuff : IDisposable
             });
         }
 
+        return (true, null);
+    }
+
+    public async Task<(bool ok, string? error)> LoadGroupMessagesAsync(string groupId)
+    {
+        string path = "/api/groups/messages?limit=40&groupId=" + Uri.EscapeDataString(groupId);
+        var (status, rawJson, err) = await SendJsonAsync("GET", path, null, useAuth: true);
+        if (status != HttpStatusCode.OK || rawJson == null) return (false, err ?? "COULD NOT LOAD GROUP");
+
+        var msgResp = JsonConvert.DeserializeObject<GroupMessagesResponse>(rawJson);
+        if (msgResp == null) return (false, "BAD SERVER RESPONSE");
+
+        _unityActions.Enqueue(() => {
+            GroupKeysById.TryGetValue(groupId, out var verMap);
+            foreach (var m in msgResp.Messages) {
+                string? gKey = (verMap != null && verMap.TryGetValue(m.KeyVersion, out string? found)) ? found : null;
+                m.DisplayBody = DecryptGroupWire(gKey, m.Body);
+            }
+            MessagesByGroup[groupId] = msgResp.Messages;
+            var grp = Groups.FirstOrDefault(g => g.Id == groupId);
+            if (grp != null) {
+                grp.UnreadCount = 0;
+                if (msgResp.Messages.Count > 0) {
+                    var last = msgResp.Messages[msgResp.Messages.Count - 1];
+                    grp.LastMessage = last.Body;
+                    grp.LastMessageText = last.DisplayBody;
+                    grp.LastMessageSenderName = last.SenderUsername;
+                    grp.LastMessageKeyVersion = last.KeyVersion;
+                    grp.LastMessageAt = last.CreatedAt;
+                }
+            }
+            SortGroups();
+            StateChanged?.Invoke();
+        });
+
+        return (true, null);
+    }
+
+    public async Task<(bool ok, string? error)> SendGroupMessageAsync(string groupId, string plainDraft)
+    {
+        string cleanTxt = CleanOutgoingText(plainDraft);
+        if (cleanTxt.Length == 0) return (false, "MESSAGE CANNOT BE EMPTY");
+        if (cleanTxt.Length > 160) return (false, "MESSAGE TOO LONG (MAX 160)");
+
+        var grp = Groups.FirstOrDefault(g => g.Id == groupId);
+        if (grp == null) return (false, "GROUP NOT FOUND");
+
+        string? gKey = GetCurrentGroupKey(groupId, grp.CurrentKeyVersion);
+        if (string.IsNullOrEmpty(gKey)) return (false, "GROUP E2EE KEY UNAVAILABLE");
+
+        string? sealedBody = EncryptionStuff.EncryptGroupMessage(gKey, cleanTxt);
+        if (string.IsNullOrEmpty(sealedBody)) return (false, "ENCRYPTION FAILED");
+
+        var (status, rawJson, err) = await SendJsonAsync("POST", "/api/groups/messages", new {
+            groupId,
+            keyVersion = grp.CurrentKeyVersion,
+            body = sealedBody
+        }, useAuth: true);
+        if (status != HttpStatusCode.OK || rawJson == null) return (false, err ?? "FAILED TO SEND");
+
+        var sendResp = JsonConvert.DeserializeObject<SendGroupMessageResponse>(rawJson);
+        if (sendResp?.Message != null) {
+            var confirmed = sendResp.Message;
+            confirmed.DisplayBody = cleanTxt;
+            _unityActions.Enqueue(() => {
+                AppendLocalGroupMessage(groupId, confirmed, markUnread: false);
+                StateChanged?.Invoke();
+            });
+        }
+        return (true, null);
+    }
+
+    public async Task<(bool ok, string? groupIdOrErr)> CreateGroupAsync(string rawName, List<string> friendIds)
+    {
+        if (Account == null || string.IsNullOrEmpty(Account.PrivateKey) || string.IsNullOrEmpty(Account.PublicKey))
+            return (false, "E2EE KEY UNAVAILABLE");
+
+        string cleanName = CleanGroupNameText(rawName);
+        if (cleanName.Length < 3) return (false, "NAME MUST BE 3-16 CHARS");
+        if (friendIds.Count < 1 || friendIds.Count > 9) return (false, "PICK 1-9 FRIENDS");
+
+        string gKey = EncryptionStuff.GenerateGroupKey();
+        string? selfWrapped = EncryptionStuff.EncryptGroupKey(Account.PrivateKey, Account.PublicKey, gKey);
+        if (string.IsNullOrEmpty(selfWrapped)) return (false, "KEY WRAP FAILED");
+
+        var memberKeys = new List<object> {
+            new { userId = Account.UserId, encryptedKey = selfWrapped }
+        };
+        foreach (string fid in friendIds) {
+            var fr = Friends.FirstOrDefault(f => f.UserId == fid);
+            if (fr == null || string.IsNullOrEmpty(fr.PublicKey)) return (false, "FRIEND MISSING E2EE KEY");
+            string? wrapped = EncryptionStuff.EncryptGroupKey(Account.PrivateKey, fr.PublicKey!, gKey!);
+            if (string.IsNullOrEmpty(wrapped)) return (false, "KEY WRAP FAILED");
+            memberKeys.Add(new { userId = fid, encryptedKey = wrapped });
+        }
+
+        var (status, rawJson, err) = await SendJsonAsync("POST", "/api/groups", new {
+            name = cleanName,
+            memberKeys
+        }, useAuth: true);
+        if (status != HttpStatusCode.OK || rawJson == null) return (false, err ?? "COULD NOT CREATE GROUP");
+
+        var res = JsonConvert.DeserializeObject<CreateGroupResponse>(rawJson);
+        if (res == null || !res.Ok || string.IsNullOrEmpty(res.GroupId)) return (false, "BAD SERVER RESPONSE");
+
+        await RefreshAllAsync();
+        return (true, res.GroupId);
+    }
+
+    public async Task<(bool ok, string? error)> AddGroupMemberAsync(string groupId, string friendId)
+    {
+        if (Account == null || string.IsNullOrEmpty(Account.PrivateKey)) return (false, "E2EE KEY UNAVAILABLE");
+        var grp = Groups.FirstOrDefault(g => g.Id == groupId);
+        var fr = Friends.FirstOrDefault(f => f.UserId == friendId);
+        if (grp == null || fr == null || string.IsNullOrEmpty(fr.PublicKey)) return (false, "KEY UNAVAILABLE");
+
+        string? gKey = GetCurrentGroupKey(groupId, grp.CurrentKeyVersion);
+        if (string.IsNullOrEmpty(gKey)) return (false, "GROUP KEY UNAVAILABLE");
+
+        string? wrapped = EncryptionStuff.EncryptGroupKey(Account.PrivateKey, fr.PublicKey!, gKey!);
+        if (string.IsNullOrEmpty(wrapped)) return (false, "KEY WRAP FAILED");
+
+        var (status, _, err) = await SendJsonAsync("POST", "/api/groups/add", new {
+            groupId,
+            userId = friendId,
+            keyVersion = grp.CurrentKeyVersion,
+            encryptedKey = wrapped
+        }, useAuth: true);
+        if (status != HttpStatusCode.OK) return (false, err ?? "FAILED TO ADD");
+
+        await RefreshAllAsync();
+        return (true, null);
+    }
+
+    public async Task<(bool ok, string? error)> KickGroupMemberAsync(string groupId, string targetUserId)
+    {
+        if (Account == null || string.IsNullOrEmpty(Account.PrivateKey) || string.IsNullOrEmpty(Account.PublicKey))
+            return (false, "E2EE KEY UNAVAILABLE");
+        var grp = Groups.FirstOrDefault(g => g.Id == groupId);
+        if (grp == null) return (false, "GROUP NOT FOUND");
+
+        string nextKey = EncryptionStuff.GenerateGroupKey();
+        var memberKeys = new List<object>();
+        foreach (var mem in grp.Members) {
+            if (mem.UserId == targetUserId) continue;
+            string? pub = mem.UserId == Account.UserId ? Account.PublicKey : mem.PublicKey;
+            if (string.IsNullOrEmpty(pub)) return (false, "MEMBER MISSING E2EE KEY");
+            string? wrapped = EncryptionStuff.EncryptGroupKey(Account.PrivateKey, pub!, nextKey);
+            if (string.IsNullOrEmpty(wrapped)) return (false, "KEY WRAP FAILED");
+            memberKeys.Add(new { userId = mem.UserId, encryptedKey = wrapped });
+        }
+
+        var (status, _, err) = await SendJsonAsync("POST", "/api/groups/kick", new {
+            groupId,
+            userId = targetUserId,
+            newKeyVersion = grp.CurrentKeyVersion + 1,
+            memberKeys
+        }, useAuth: true);
+        if (status != HttpStatusCode.OK) return (false, err ?? "FAILED TO KICK");
+
+        await RefreshAllAsync();
+        return (true, null);
+    }
+
+    public async Task<(bool ok, string? error)> RenameGroupAsync(string groupId, string newName)
+    {
+        string cleanName = CleanGroupNameText(newName);
+        if (cleanName.Length < 3) return (false, "NAME MUST BE 3-16 CHARS");
+        var (status, _, err) = await SendJsonAsync("POST", "/api/groups/rename", new { groupId, name = cleanName }, useAuth: true);
+        if (status != HttpStatusCode.OK) return (false, err ?? "FAILED TO RENAME");
+        await RefreshAllAsync();
+        return (true, null);
+    }
+
+    public async Task<(bool ok, string? error)> LeaveGroupAsync(string groupId)
+    {
+        var (status, _, err) = await SendJsonAsync("POST", "/api/groups/leave", new { groupId }, useAuth: true);
+        if (status != HttpStatusCode.OK) return (false, err ?? "FAILED TO LEAVE");
+        await RefreshAllAsync();
         return (true, null);
     }
 
@@ -804,7 +1018,21 @@ public class ServerStuff : IDisposable
                 }
             });
         }
-        else if (ev.Type == "friend_request" || ev.Type == "friend_update")
+        else if (ev.Type == "group_message" && ev.GroupMessage != null)
+        {
+            var incoming = ev.GroupMessage;
+            string gid = incoming.GroupId;
+            bool grpOpen = ActiveGroupId == gid;
+            _unityActions.Enqueue(() => {
+                string? gKey = GetCurrentGroupKey(gid, incoming.KeyVersion);
+                incoming.DisplayBody = DecryptGroupWire(gKey, incoming.Body);
+                bool markUnread = !grpOpen && (Account == null || incoming.SenderId != Account.UserId);
+                AppendLocalGroupMessage(gid, incoming, markUnread);
+                StateChanged?.Invoke();
+            });
+            if (grpOpen) _ = SendJsonAsync("POST", "/api/groups/read", new { groupId = gid }, useAuth: true);
+        }
+        else if (ev.Type == "friend_request" || ev.Type == "friend_update" || ev.Type == "group_update")
         {
             _ = RefreshAllAsync();
         }
@@ -828,6 +1056,68 @@ public class ServerStuff : IDisposable
         }
 
         SortFriends();
+    }
+
+    private void AppendLocalGroupMessage(string groupId, GroupMessage msg, bool markUnread)
+    {
+        if (!MessagesByGroup.TryGetValue(groupId, out var threadList)) {
+            threadList = new List<GroupMessage>();
+            MessagesByGroup[groupId] = threadList;
+        }
+        if (threadList.All(m => m.Id != msg.Id)) threadList.Add(msg);
+
+        var grp = Groups.FirstOrDefault(g => g.Id == groupId);
+        if (grp != null) {
+            grp.LastMessage = msg.Body;
+            grp.LastMessageText = msg.DisplayBody;
+            grp.LastMessageSenderName = msg.SenderUsername;
+            grp.LastMessageKeyVersion = msg.KeyVersion;
+            grp.LastMessageAt = msg.CreatedAt;
+            if (markUnread) grp.UnreadCount++;
+        }
+        SortGroups();
+    }
+
+    private string? GetCurrentGroupKey(string groupId, int keyVersion)
+    {
+        if (GroupKeysById.TryGetValue(groupId, out var verMap) && verMap.TryGetValue(keyVersion, out string? found))
+            return found;
+        return null;
+    }
+
+    private static string DecryptGroupWire(string? groupKeyB64, string rawWire)
+    {
+        string plain = EncryptionStuff.DecryptGroupMessage(groupKeyB64, rawWire);
+        return CleanOutgoingText(plain, keepLength: true);
+    }
+
+    private static string CleanGroupNameText(string rawName)
+    {
+        if (string.IsNullOrEmpty(rawName)) return "";
+        var sb = new StringBuilder(rawName.Length);
+        bool prevSpace = false;
+        foreach (char c in rawName) {
+            if (char.IsLetterOrDigit(c)) {
+                sb.Append(char.ToUpperInvariant(c));
+                prevSpace = false;
+            } else if (c == ' ' && !prevSpace && sb.Length > 0) {
+                sb.Append(' ');
+                prevSpace = true;
+            }
+        }
+        string s = sb.ToString().Trim();
+        return s.Length > 16 ? s.Substring(0, 16) : s;
+    }
+
+    private void SortGroups()
+    {
+        Groups.Sort((a, b) => {
+            int cmp = b.UnreadCount.CompareTo(a.UnreadCount);
+            if (cmp != 0) return cmp;
+            cmp = b.LastMessageAt.CompareTo(a.LastMessageAt);
+            if (cmp != 0) return cmp;
+            return string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     private static string DecryptWire(string? myPriv, string? theirPub, string rawWire) {
